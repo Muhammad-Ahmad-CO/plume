@@ -393,6 +393,12 @@ body:not(.night) #titleReflect .ch{color:var(--aTitleHi,#e09a52)}
 body:not(.night) .flav.on{box-shadow:0 0 0 2.5px var(--aTitleMid,#c96a35),0 8px 18px rgba(60,30,0,.28),
  inset 0 -6px 12px rgba(0,0,0,.22),inset 0 5px 9px rgba(255,255,255,.45)}
 @media(prefers-reduced-motion:reduce){body:not(.night) .ambHalo{animation:none!important}}
+/* audit round: ghost quieter, reflection subtler, hint clear of flavour dots */
+body:not(.night) #titleGhost{opacity:.20}
+body:not(.night) #titleReflect{opacity:.12}
+#wowHint{pointer-events:none;white-space:nowrap}
+@media(max-width:760px){#wowHint{bottom:196px;font-size:10.5px;padding:7px 12px;max-width:92vw;white-space:normal;text-align:center}
+ #bl{bottom:calc(118px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}}
 </style></head><body>
 <div class="bg" id="bgA"></div><div class="bg" id="bgB"></div>
 <div id="titleGhost" aria-hidden="true"></div>
@@ -966,49 +972,63 @@ let specU=null; /* hero-1 specular streak uniforms */
 })();
 
 /* ---------- ingredients ---------- */
-const iceGeo=THREE.RoundedBoxGeometry?new THREE.RoundedBoxGeometry(0.24,0.24,0.24,3,0.06)
-                                     :new THREE.BoxGeometry(0.24,0.24,0.24);
-const iceMat=new THREE.MeshPhysicalMaterial({color:0xd8f0ff,roughness:0.03,metalness:0,
- transparent:true,opacity:0.30,clearcoat:1,clearcoatRoughness:0.06,envMapIntensity:3.0,
- depthWrite:false});
-const beanGeo=new THREE.SphereGeometry(0.088,16,12);
+function makeIceGeo(seed){
+ const g=THREE.RoundedBoxGeometry?new THREE.RoundedBoxGeometry(0.36,0.34,0.36,4,0.09)
+                                     :new THREE.BoxGeometry(0.36,0.34,0.36);
+ const pos=g.attributes.position;let sd=seed;
+ const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+ const jx=(rnd()-0.5)*0.05,jy=(rnd()-0.5)*0.05;
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+  const k=1+Math.sin(x*21+seed)*0.045+Math.cos(y*17+z*13+seed)*0.04;
+  pos.setXYZ(i,x*k+jx*y,y*k+jy*x,z*k);
+ }
+ g.computeVertexNormals();return g;
+}
+const iceGeos=[makeIceGeo(11),makeIceGeo(47),makeIceGeo(83)];
+const iceGeo=iceGeos[0];
+const iceMat=new THREE.MeshPhysicalMaterial({color:0xeaf7ff,roughness:0.05,metalness:0,
+ transparent:true,opacity:0.30,clearcoat:1,clearcoatRoughness:0.04,envMapIntensity:3.6,
+ ior:1.31,specularIntensity:1.4,depthWrite:false});
+const iceCoreMat=new THREE.MeshPhysicalMaterial({color:0xffffff,roughness:0.35,
+ transparent:true,opacity:0.12,envMapIntensity:1.6,depthWrite:false});
+const beanGeo=new THREE.SphereGeometry(0.115,20,14);
 const leafShape=new THREE.Shape();
 leafShape.moveTo(0,-0.17);leafShape.quadraticCurveTo(0.13,-0.03,0,0.19);
 leafShape.quadraticCurveTo(-0.13,-0.03,0,-0.17);
-const leafGeo=new THREE.ShapeGeometry(leafShape,10);
+const leafGeo=new THREE.ShapeGeometry(leafShape,12);
+(function bendLeaf(){const pos=leafGeo.attributes.position;
+ for(let i=0;i<pos.count;i++){const x=pos.getX(i),y=pos.getY(i);
+  pos.setZ(i,Math.cos(x*7)*0.035-Math.abs(x)*0.22+y*y*0.35);}
+ leafGeo.computeVertexNormals();})();
 const berryPts=[];
-[[0.001,-0.19],[0.07,-0.15],[0.125,-0.06],[0.15,0.04],[0.145,0.11],[0.11,0.155],[0.05,0.175],[0.001,0.18]]
+[[0.001,-0.24],[0.09,-0.19],[0.16,-0.08],[0.195,0.05],[0.185,0.14],[0.14,0.20],[0.06,0.225],[0.001,0.23]]
  .forEach(p=>berryPts.push(new THREE.Vector2(p[0],p[1])));
 const berryGeo=new THREE.LatheGeometry(berryPts,28);
-const ubeGeo=new THREE.CylinderGeometry(0.145,0.145,0.05,26);
+const ubeGeo=new THREE.CylinderGeometry(0.19,0.19,0.065,28);
 function ingredientMesh(f){
  const r=Math.random();
  if(r<0.34){
   const grp=new THREE.Group();
-  grp.add(new THREE.Mesh(iceGeo,iceMat));
-  const core=new THREE.Mesh(iceGeo,new THREE.MeshPhysicalMaterial({color:0xffffff,
-   roughness:0.3,transparent:true,opacity:0.08,envMapIntensity:1.4,depthWrite:false}));
-  core.scale.setScalar(0.42);core.rotation.set(0.5,0.7,0.3);grp.add(core);
+  const geo=iceGeos[Math.floor(Math.random()*3)];
+  grp.add(new THREE.Mesh(geo,iceMat));
+  const core=new THREE.Mesh(geo,iceCoreMat);
+  core.scale.setScalar(0.45);core.rotation.set(0.5,0.7,0.3);grp.add(core);
+  grp.scale.setScalar(0.68);
   return grp;
  }
  if(f.motif==="bean"){
   const grp=new THREE.Group();
-  const b=new THREE.Mesh(beanGeo,new THREE.MeshStandardMaterial({color:0x5a3317,roughness:0.32,envMapIntensity:1.1}));
-  b.scale.set(1,0.74,1.42);grp.add(b);
-  const curve=new THREE.CatmullRomCurve3([
-   new THREE.Vector3(0,-0.085,0.098),new THREE.Vector3(0.022,0,0.118),
-   new THREE.Vector3(0,0.085,0.098)]);
-  const crease=new THREE.Mesh(new THREE.TubeGeometry(curve,12,0.009,6),
-   new THREE.MeshStandardMaterial({color:0x2a1608,roughness:0.6}));
-  grp.add(crease);
+  const b=new THREE.Mesh(beanGeo,new THREE.MeshPhysicalMaterial({color:0x2e180a,roughness:0.28,clearcoat:0.7,clearcoatRoughness:0.25,envMapIntensity:1.5}));
+  b.scale.set(0.92,0.68,1.28);grp.add(b);
   return grp;
  }
  if(f.motif==="leaf"){
   const grp=new THREE.Group();
   const cols=[0x3f7d1e,0x5da332,0x2c6413];
   for(let k=0;k<3;k++){
-   const leaf=new THREE.Mesh(leafGeo,new THREE.MeshStandardMaterial({color:cols[k],roughness:0.45,side:THREE.DoubleSide,envMapIntensity:0.8}));
-   leaf.scale.setScalar(1.3-k*0.22);
+   const leaf=new THREE.Mesh(leafGeo,new THREE.MeshPhysicalMaterial({color:cols[k],roughness:0.32,clearcoat:0.55,clearcoatRoughness:0.3,side:THREE.DoubleSide,envMapIntensity:1.2}));
+   leaf.scale.setScalar(1.75-k*0.3);
    leaf.rotation.set(k*0.5-0.4,k*2.1,k*0.35);
    leaf.position.y=k*0.03;grp.add(leaf);
   }
@@ -1016,30 +1036,30 @@ function ingredientMesh(f){
  }
  if(f.motif==="berry"){
   const grp=new THREE.Group();
-  const b=new THREE.Mesh(berryGeo,new THREE.MeshStandardMaterial({color:0xe0234e,roughness:0.2,envMapIntensity:1.2}));
+  const b=new THREE.Mesh(berryGeo,new THREE.MeshPhysicalMaterial({color:0xd81b47,roughness:0.16,clearcoat:0.85,clearcoatRoughness:0.18,envMapIntensity:1.6}));
   grp.add(b);
   const seedMat=new THREE.MeshStandardMaterial({color:0xffe3ec,roughness:0.5});
-  for(let k=0;k<8;k++){
-   const a=k*2.4,y=-0.1+(k%4)*0.075,rad=0.125-Math.abs(y)*0.25;
-   const sd=new THREE.Mesh(new THREE.SphereGeometry(0.011,8,6),seedMat);
+  for(let k=0;k<30;k++){
+   const a=k*2.399,y=-0.17+(k%7)*0.055,rad=0.185-Math.abs(y+0.02)*0.42;
+   const sd=new THREE.Mesh(new THREE.SphereGeometry(0.0135,8,6),seedMat);
    sd.position.set(Math.cos(a)*rad,y,Math.sin(a)*rad);grp.add(sd);
   }
   for(let k=0;k<5;k++){
-   const cal=new THREE.Mesh(new THREE.ConeGeometry(0.045,0.13,6),
+   const cal=new THREE.Mesh(new THREE.ConeGeometry(0.058,0.17,6),
     new THREE.MeshStandardMaterial({color:0x3f7d1e,roughness:0.55}));
    const a=k/5*6.283;
-   cal.position.set(Math.cos(a)*0.07,0.19,Math.sin(a)*0.07);
+   cal.position.set(Math.cos(a)*0.09,0.245,Math.sin(a)*0.09);
    cal.rotation.set(Math.sin(a)*0.8,0,-Math.cos(a)*0.8);grp.add(cal);
   }
   return grp;
  }
  const grp=new THREE.Group();
- const slice=new THREE.Mesh(ubeGeo,new THREE.MeshStandardMaterial({color:0x8b5cf6,roughness:0.38,envMapIntensity:0.9}));
+ const slice=new THREE.Mesh(ubeGeo,new THREE.MeshPhysicalMaterial({color:0x8b5cf6,roughness:0.3,clearcoat:0.5,envMapIntensity:1.2}));
  grp.add(slice);
- const centre=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.085,0.056,22),
+ const centre=new THREE.Mesh(new THREE.CylinderGeometry(0.115,0.115,0.072,24),
   new THREE.MeshStandardMaterial({color:0xe9d5ff,roughness:0.5}));
  grp.add(centre);
- const rind=new THREE.Mesh(new THREE.TorusGeometry(0.145,0.016,10,30),
+ const rind=new THREE.Mesh(new THREE.TorusGeometry(0.19,0.02,10,32),
   new THREE.MeshStandardMaterial({color:0x4c1d95,roughness:0.5}));
  rind.rotation.x=Math.PI/2;grp.add(rind);
  return grp;
@@ -1055,24 +1075,41 @@ function ensureIngredients(fi){
   do{x=(Math.random()<0.5?-1:1)*(0.72+Math.pow(Math.random(),1.35)*2.35);tries++}while(Math.abs(x-state.homeX)<0.88&&tries<12);
   const mesh=ingredientMesh(f);
   const it={mesh,mode,x,z:-1.45+Math.random()*2.4,
-   yBase:mode==="inside"?-0.55-Math.random()*1.85:0,
+   yBase:mode==="inside"?-0.38-Math.random()*1.35:0,
    phase:Math.random()*6.28,rot:Math.random()*6.28,tiltX:(Math.random()-0.5)*1.3,tiltZ:(Math.random()-0.5)*1.3,
-   rotV:(Math.random()-0.5)*0.7,rainY:0,rainV:0,flat:f.motif==="leaf"?-1.15:0,s:0.72+Math.random()*0.4};
+   rotV:(Math.random()-0.5)*0.7,rainY:0,rainV:0,flat:f.motif==="leaf"?-1.15:0,
+   hopY:0,hopV:0,xOff:0,xVel:0,spinBoost:0,delay:0,
+   s:mode==="float"?1.0+Math.random()*0.55:0.8+Math.random()*0.45};
   mesh.scale.multiplyScalar(it.s);
   mesh.traverse(o=>{o.renderOrder=3;
-   if(mode==="inside"&&o.material&&!o.material.transparent){
-    o.material=o.material.clone();o.material.transparent=true;o.material.opacity=0.94;}});
+   if(mode==="inside"&&o.material){
+    o.material=o.material.clone();o.material.transparent=true;
+    o.material.opacity=o.material.opacity<1?o.material.opacity*0.55:0.78;}});
   mesh.rotation.set(Math.random()*0.9-0.45,it.rot,Math.random()*0.9-0.45);
   grp.add(mesh);items.push(it);
  };
- for(let i=0;i<24;i++)place("float");
- for(let i=0;i<17;i++)place("inside");
+ for(let i=0;i<16;i++)place("float");
+ for(let i=0;i<12;i++)place("inside");
  return ingredientSets[fi]={grp,items};
 }
 function rainIn(fi){
  ensureIngredients(fi).items.forEach(it=>{
-  it.rainY=(it.mode==="float"?0.8:0.35)+Math.random()*1.5;it.rainV=0;
+  it.rainY=(it.mode==="float"?2.0:1.2)+Math.random()*1.9;it.rainV=0;
+  it.spinBoost=(Math.random()-0.5)*7;it.hopY=0;it.hopV=0;
  });
+}
+/* can landing/throwing shoves ice + ingredients up out of the liquid */
+function impulseItems(power){
+ const set=ingredientSets[cur];if(!set)return;
+ for(const it of set.items){
+  const ix=it.x*clamp(viewW/6.4,0.42,1)+it.xOff;
+  const d=Math.abs(ix-state.canX);
+  const fall=Math.exp(-d*0.55);
+  it.delay=d*0.07;
+  it.hopV=Math.max(it.hopV,(1.1+Math.random()*1.5)*power*fall*(it.mode==="float"?1:0.45));
+  it.xVel+=(ix<state.canX?-1:1)*(0.25+Math.random()*0.6)*power*fall;
+  it.spinBoost+=(Math.random()-0.5)*6*power*fall;
+ }
 }
 
 /* ---------- splash particles, crown sheet, foam rings ---------- */
@@ -1101,7 +1138,7 @@ function splash(power){
   if(window.__plumeFx)window.__plumeFx.bigSplash=wow.bigSplash;
   wowToast("Splash! Right across the screen");
  }
- const n=Math.floor(118*power);
+ const n=Math.floor(150*power);
  for(let i=0;i<n;i++){
   const a=Math.random()*6.283,r=0.42+Math.random()*0.22;
   const out=0.7+Math.random()*2.1*power;
@@ -1109,10 +1146,11 @@ function splash(power){
   const col=Math.random()<0.12?"#fffaf0":(Math.random()<0.4?f.liqHi:(Math.random()<0.6?f.liq:f.liqDeep));
   spawnP(state.canX+Math.cos(a)*r,surfY+0.03,Math.sin(a)*r*0.8,
    Math.cos(a)*out,up,Math.sin(a)*out*0.55,
-   0.008+Math.random()*0.019*(Math.random()<0.1?1.6:1),col,11.5);
+   0.013+Math.random()*0.028*(Math.random()<0.12?1.7:1),col,11.5);
  }
  crown(state.canX,surfY,power);
  foamRing(state.canX,surfY,power);
+ impulseItems(power);
  addImpact(state.canX,0,0.05*power);
  if(big){ /* wow-1: spray wall across the whole screen */
   for(let i=0;i<230;i++){
@@ -1384,7 +1422,7 @@ function stepPhysics(dt,t){
  }else if(state.physicsOn){
   /* equilibrium at sub=0.52: with the front wall's perspective the liquid
      line then sits at the can's midpoint in frame, desktop and phone */
-  const acc=-13+25.0*sub-0.30*sub*state.canVy*Math.abs(state.canVy);
+  const acc=-13+27.5*sub-0.30*sub*state.canVy*Math.abs(state.canVy);
   state.canVy+=acc*dt;
   state.canVy*=Math.exp(-(0.10+3.6*sub)*dt);
   state.canY+=state.canVy*dt;
@@ -1794,19 +1832,47 @@ function tick(){
  const set=ingredientSets[cur];
  for(const it of (set?set.items:[])){
   if(it.rainY>0){
-   it.rainV=Math.min(it.rainV+9*dt,3.4);
+   it.rainV=Math.min(it.rainV+11*dt,4.6);
    it.rainY-=it.rainV*dt;
-   if(it.rainY<=0){it.rainY=0;it.rainV=0;
-    if(it.mode==="float"&&Math.random()<0.5)addImpact(it.x,it.z,0.012);}
+   if(it.rainY<=0){it.rainY=0;
+    if(it.mode==="float"){ /* ingredient slaps the surface: mini splash + bounce */
+     addImpact(it.x,it.z,0.02);it.hopV=Math.max(it.hopV,it.rainV*0.32);
+     const f=FLAVORS[cur];
+     for(let k=0;k<7;k++)spawnP(it.x,state.level+0.04,it.z,
+      (Math.random()-0.5)*1.6,1.2+Math.random()*1.8,(Math.random()-0.5)*1.2,
+      0.01+Math.random()*0.016,Math.random()<0.4?f.liqHi:f.liq,11.5);
+    }
+    it.rainV=0;}
   }
-  it.rot+=it.rotV*dt;
-  const ix=it.x*clamp(viewW/6.4,0.42,1);
+  if(it.delay>0){it.delay-=dt;}
+  else if(it.hopV!==0||it.hopY>0){
+   it.hopV-=9.5*dt;it.hopY+=it.hopV*dt;
+   if(it.hopY<=0){it.hopY=0;
+    if(it.hopV<-1.1&&it.mode==="float"){ /* secondary splash on re-entry */
+     addImpact(it.x+it.xOff,it.z,0.016);const f=FLAVORS[cur];
+     for(let k=0;k<5;k++)spawnP(it.x+it.xOff,state.level+0.03,it.z,
+      (Math.random()-0.5)*1.3,0.9+Math.random()*1.4,(Math.random()-0.5)*1.0,
+      0.009+Math.random()*0.014,Math.random()<0.4?f.liqHi:f.liq,11.5);
+     it.hopV=-it.hopV*0.34; /* bounce, smaller each time */
+    }else it.hopV=0;}
+  }
+  /* dragging the can through the liquid pushes floaters aside */
+  if(state.dragging&&it.mode==="float"&&it.rainY===0){
+   const dx=(it.x+it.xOff)-state.canX;
+   if(Math.abs(dx)<0.95&&state.canY<state.level+1.1)
+    it.xVel+=(dx<0?-1:1)*dt*3.2*(1-Math.abs(dx)/0.95);
+  }
+  it.xOff+=it.xVel*dt;it.xVel*=Math.exp(-dt*2.2);it.xOff*=Math.exp(-dt*0.35);
+  it.spinBoost*=Math.exp(-dt*1.1);
+  it.rot+=(it.rotV+it.spinBoost)*dt;
+  const ix=it.x*clamp(viewW/6.4,0.42,1)+it.xOff;
   if(it.mode==="float"){
-   const y=state.level+waveJS(ix,it.z,t)+0.015+it.rainY;
+   const bob=Math.sin(t*1.15+it.phase)*0.045;
+   const y=state.level+waveJS(ix,it.z,t)+0.01+bob+it.rainY+it.hopY;
    it.mesh.position.set(ix,y,it.z);
-   it.mesh.rotation.set(it.flat+it.tiltX*0.45+Math.sin(t*0.9+it.phase)*0.14,it.rot,it.tiltZ+Math.cos(t*0.8+it.phase)*0.14);
+   it.mesh.rotation.set(it.flat+it.tiltX*0.45+Math.sin(t*0.9+it.phase)*0.16+it.hopY*0.5,it.rot,it.tiltZ+Math.cos(t*0.8+it.phase)*0.16);
   }else{
-   const y=it.yBase+Math.sin(t*0.45+it.phase)*0.08+it.rainY;
+   const y=it.yBase+Math.sin(t*0.45+it.phase)*0.08+it.rainY+it.hopY*0.6;
    it.mesh.position.set(ix+Math.sin(t*0.3+it.phase)*0.06,y,it.z);
    it.mesh.rotation.set(it.phase+Math.sin(t*0.4+it.phase)*0.2,it.rot,it.phase*0.7);
   }
